@@ -4,8 +4,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 /**
  * Where the built site is mounted.
  * Unset or `/` serves from the domain root (the store zip, a local preview).
- * GitHub Pages for this repo sets VITE_BASE=/driftline/.
- * Accepts `driftline`, `/driftline`, or `/driftline/` and always ends with a slash.
+ * GitHub Pages for this repo sets VITE_BASE=/Driftline/.
+ * Accepts `Driftline`, `/Driftline`, or `/Driftline/` and always ends with a slash.
  */
 function siteBase(): string {
   const raw = (process.env.VITE_BASE ?? '/').trim()
