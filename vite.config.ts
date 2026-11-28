@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
 
 export default defineConfig({
+  // Served from the root of an HTTPS domain: /assets, /sw.js, scope /.
+  base: '/',
   server: {
     host: true,
     port: 4317,
@@ -51,7 +53,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest,woff,woff2}'],
         navigateFallback: 'index.html',
       },
       devOptions: {
