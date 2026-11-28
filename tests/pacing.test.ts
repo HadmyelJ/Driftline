@@ -55,6 +55,7 @@ function play(seconds: number, tapsPerSecond: number) {
     note('vesta', state.unlocked.includes('vesta'), second)
     note('pallas', state.unlocked.includes('pallas'), second)
     note('eros', state.unlocked.includes('eros'), second)
+    note('hygiea', state.unlocked.includes('hygiea'), second)
   }
   return { state, marks }
 }

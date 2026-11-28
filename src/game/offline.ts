@@ -5,9 +5,11 @@
  */
 import { offlineNotable, timing } from '../config/balance.ts'
 import { applyProjection, project } from './economy.ts'
+import { expireEvent } from './events.ts'
 import type { GameState } from './types.ts'
 
 export function catchUp(state: GameState, now: number) {
+  expireEvent(state, now)
   const away = now - state.lastTick
   if (away < timing.skipGapsUnderMs) {
     state.lastTick = now

@@ -4,16 +4,22 @@
  * A newer version number, or garbage, starts a fresh claim instead of guessing.
  */
 import {
+  achievementOrder,
   bodies,
+  crewOrder,
+  eventOrder,
   SAVE_KEY,
   SAVE_VERSION,
   logLimit,
   upgradeOrder,
+  type AchievementId,
   type BodyId,
+  type CrewId,
+  type EventId,
   type UpgradeId,
 } from '../config/balance.ts'
-import { createInitial, emptyLevels } from './state.ts'
-import type { GameState, OfflinePending } from './types.ts'
+import { createInitial, defaultSettings, emptyCrew, emptyLevels } from './state.ts'
+import type { GameState, OfflinePending, Settings } from './types.ts'
 
 export function encode(state: GameState): string {
   return JSON.stringify(state)
@@ -66,7 +72,7 @@ export function decode(raw: string | null, now: number): GameState | null {
   } catch {
     return null
   }
-  if (!isRecord(data) || data.version !== SAVE_VERSION) return null
+  if (!isRecord(data) || (data.version !== 1 && data.version !== SAVE_VERSION)) return null
   const ore = num(data.ore)
   const credits = num(data.credits)
   if (ore === null || credits === null) return null
@@ -102,10 +108,41 @@ export function decode(raw: string | null, now: number): GameState | null {
     ? data.log.filter((line): line is string => typeof line === 'string').slice(0, logLimit)
     : []
 
+  const crew = emptyCrew()
+  if (isRecord(data.crew)) {
+    for (const id of crewOrder) {
+      const level = num(data.crew[id])
+      if (level !== null) crew[id as CrewId] = Math.min(100, Math.floor(level))
+    }
+  }
+
+  const achievements = Array.isArray(data.achievements)
+    ? data.achievements.filter(
+        (id): id is AchievementId =>
+          typeof id === 'string' && (achievementOrder as readonly string[]).includes(id),
+      )
+    : []
+
+  let event: GameState['event'] = null
+  if (isRecord(data.event) && typeof data.event.id === 'string' && (eventOrder as readonly string[]).includes(data.event.id)) {
+    const endsAt = num(data.event.endsAt)
+    if (endsAt !== null && endsAt > now) event = { id: data.event.id as EventId, endsAt }
+  }
+
+  const login = { streak: 0, lastDay: 0, claimedDay: 0 }
+  if (isRecord(data.login)) {
+    login.streak = Math.floor(num(data.login.streak) ?? 0)
+    login.lastDay = Math.floor(num(data.login.lastDay) ?? 0)
+    login.claimedDay = Math.floor(num(data.login.claimedDay) ?? 0)
+  }
+
   return {
     version: SAVE_VERSION,
     ore,
     credits,
+    runCredits: num(data.runCredits) ?? num(data.totalCredits) ?? credits,
+    embers: num(data.embers) ?? 0,
+    prestiges: Math.floor(num(data.prestiges) ?? 0),
     totalOre: num(data.totalOre) ?? ore,
     totalCredits: num(data.totalCredits) ?? credits,
     oreCracked: num(data.oreCracked) ?? 0,
@@ -116,9 +153,37 @@ export function decode(raw: string | null, now: number): GameState | null {
     activeBody: active,
     unlocked,
     levels,
+    crew,
+    achievements,
+    event,
+    nextEventAt: num(data.nextEventAt) ?? now + 75_000,
+    login,
+    settings: parseSettings(data.settings),
     pending: parsePending(data.pending),
     log,
   }
+}
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value))
+}
+
+function parseSettings(value: unknown): Settings {
+  const settings = defaultSettings()
+  if (!isRecord(value)) {
+    try {
+      if (localStorage.getItem('driftline-sound') !== 'on') settings.muted = true
+    } catch {
+      settings.muted = true
+    }
+    return settings
+  }
+  if (typeof value.muted === 'boolean') settings.muted = value.muted
+  const sfx = num(value.sfx)
+  const music = num(value.music)
+  if (sfx !== null) settings.sfx = clamp01(sfx)
+  if (music !== null) settings.music = clamp01(music)
+  return settings
 }
 
 export function load(now: number): { state: GameState; discarded: boolean } {

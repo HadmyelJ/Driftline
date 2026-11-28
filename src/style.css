@@ -36,6 +36,7 @@ body {
 }
 
 button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { opacity: 0.45; cursor: default; }
 p, h2, h3, ul { margin: 0; }
 
 .stars {
@@ -380,7 +381,7 @@ p, h2, h3, ul { margin: 0; }
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   background: rgba(8, 12, 20, 0.98);
@@ -399,9 +400,9 @@ p, h2, h3, ul { margin: 0; }
   justify-content: center;
   gap: 2px;
   font-family: var(--font-display);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  font-size: 11px;
+  font-size: 10px;
 }
 
 .tabs button svg { width: 18px; height: 18px; display: block; }
@@ -836,3 +837,91 @@ p, h2, h3, ul { margin: 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @keyframes blink { 50% { opacity: 0.25; } }
+
+.ember-chip {
+  margin: 8px 0 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: #f0c8ff;
+}
+
+.event-banner {
+  width: min(100%, 440px);
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(240, 177, 90, 0.45);
+  background: rgba(240, 177, 90, 0.12);
+  color: #ffe0b0;
+  font-size: 12px;
+  text-align: center;
+}
+
+.drones {
+  position: absolute;
+  inset: 6% 8%;
+  z-index: 2;
+  pointer-events: none;
+  animation: spin 11s linear infinite;
+}
+
+.drone-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px;
+  border-radius: 50%;
+  background: #9ff7df;
+  box-shadow: 0 0 8px #9ff7df;
+}
+
+.spark {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  margin: -2px;
+  border-radius: 50%;
+  background: var(--ore);
+  box-shadow: 0 0 8px var(--ore);
+  animation: spark 520ms ease-out forwards;
+}
+
+.wide-card { grid-template-columns: minmax(0, 1fr) auto; }
+.wide-card .meta { grid-column: 1; }
+
+.badge {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(16, 23, 38, 0.55);
+  opacity: 0.55;
+}
+
+.badge h3 { font-family: var(--font-display); font-size: 14px; }
+.badge p { color: var(--muted); font-size: 12px; }
+.badge.is-earned {
+  opacity: 1;
+  border-color: rgba(110, 224, 196, 0.45);
+}
+
+.sound-panel {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sound-panel label { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.sound-panel input { width: 55%; accent-color: var(--credits); }
+
+@keyframes spark {
+  to { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drones, .spark, .event-banner { animation: none; }
+}

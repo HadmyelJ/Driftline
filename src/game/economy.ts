@@ -3,7 +3,11 @@
  * Nothing in this file touches the screen or localStorage.
  * The formulas are documented next to the numbers in src/config/balance.ts.
  */
-import { bodies, curves, logLimit, upgrades, type BodyId, type UpgradeId } from '../config/balance.ts'
+import { bodies, curves, upgrades, type BodyId, type UpgradeId } from '../config/balance.ts'
+import { imaniBonus, junMult, miraMult } from './crew.ts'
+import { eventMods } from './events.ts'
+import { pushLog } from './log.ts'
+import { creditEmberMult, oreEmberMult } from './prestige.ts'
 import type { Currency, Flow, GameState, Goal, Projection } from './types.ts'
 
 const EMPTY: Projection = { produced: 0, cracked: 0, credits: 0, netOre: 0 }
@@ -31,21 +35,29 @@ export function overclockMult(level: number): number {
 
 export function orePerTap(state: GameState): number {
   const body = bodyById(state.activeBody)
+  const weather = eventMods(state)
   return (
     curves.drill.baseOre *
     Math.pow(curves.drill.perLevel, state.levels.drill) *
     body.yield *
-    coreMult(state.levels.core)
+    coreMult(state.levels.core) *
+    oreEmberMult(state.embers) *
+    miraMult(state.crew.mira ?? 0) *
+    weather.tap
   )
 }
 
 export function oreProductionPerSec(state: GameState): number {
   const body = bodyById(state.activeBody)
+  const weather = eventMods(state)
   const each =
     curves.drone.each *
     body.yield *
     coreMult(state.levels.core) *
-    overclockMult(state.levels.overclock)
+    overclockMult(state.levels.overclock) *
+    oreEmberMult(state.embers) *
+    junMult(state.crew.jun ?? 0) *
+    weather.drone
   return state.levels.drone * each
 }
 
@@ -56,8 +68,12 @@ export function refineryDemandPerSec(state: GameState): number {
 }
 
 export function creditsPerOre(state: GameState): number {
-  const ratio = curves.refinery.baseRatio + state.levels.catalyst * curves.catalyst.ratioPerLevel
-  return ratio * rockQuality(bodyById(state.activeBody).yield)
+  const ratio =
+    curves.refinery.baseRatio +
+    state.levels.catalyst * curves.catalyst.ratioPerLevel +
+    imaniBonus(state.crew.imani ?? 0)
+  const weather = eventMods(state)
+  return ratio * rockQuality(bodyById(state.activeBody).yield) * creditEmberMult(state.embers) * weather.credit
 }
 
 /** Credits per second if the refinery is fully fed. */
@@ -96,11 +112,6 @@ export function canAfford(state: GameState, id: UpgradeId): boolean {
   if (isLocked(state, id)) return false
   const cost = upgradeCost(id, state.levels[id])
   return currencyOf(id) === 'ore' ? canPay(state.ore, cost) : canPay(state.credits, cost)
-}
-
-function pushLog(state: GameState, line: string) {
-  state.log.unshift(line)
-  if (state.log.length > logLimit) state.log.length = logLimit
 }
 
 function purchaseNote(id: UpgradeId, level: number): string {
@@ -217,6 +228,7 @@ export function applyProjection(state: GameState, projection: Projection) {
   state.credits = Math.min(1e300, state.credits + projection.credits)
   state.totalOre = Math.min(1e300, state.totalOre + projection.produced)
   state.totalCredits = Math.min(1e300, state.totalCredits + projection.credits)
+  state.runCredits = Math.min(1e300, state.runCredits + projection.credits)
   state.oreCracked = Math.min(1e300, state.oreCracked + projection.cracked)
 }
 

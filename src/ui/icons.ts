@@ -1,6 +1,6 @@
 import type { UpgradeId } from '../game/types.ts'
 
-export type IconName = UpgradeId | 'soundOn' | 'soundOff' | 'rig' | 'claims' | 'survey'
+export type IconName = UpgradeId | 'soundOn' | 'soundOff' | 'rig' | 'claims' | 'survey' | 'crew' | 'bureau'
 
 function svg(body: string): string {
   return `<svg viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">${body}</svg>`
@@ -34,4 +34,6 @@ export const iconSvg: Record<IconName, string> = {
     '<circle cx="16" cy="16" r="8.2"/><path d="M8.2 15.2c2.2.8 3.4 1.2 5.2-.2 1.6-1.2 2.8-.4 4.4.6 1.4.8 2.6.4 5.8-1.2" fill="none" stroke="#07111c" stroke-width="1.4"/><circle cx="21.5" cy="11.5" r="1.2" fill="#07111c"/>',
   ),
   survey: svg('<path d="M6 20h4v7H6zM14 13h4v14h-4zM22 7h4v20h-4z"/>'),
+  crew: svg('<circle cx="11" cy="11" r="3.2"/><circle cx="21" cy="12" r="2.6"/><path d="M4.5 24c1.2-4 3.6-6 6.5-6s5.3 2 6.5 6"/><path d="M18 24c.6-3 2.2-4.6 4.2-4.6 2 0 3.4 1.6 4.3 4.6"/>'),
+  bureau: svg('<path d="M8 14h16v12H8z"/><path d="M6 14l10-8 10 8"/><path d="M14 26v-6h4v6"/>'),
 }

@@ -1,6 +1,6 @@
-import type { BodyId, UpgradeId } from '../config/balance.ts'
+import type { BodyId, CrewId, EventId, UpgradeId } from '../config/balance.ts'
 
-export type { BodyId, UpgradeId }
+export type { BodyId, CrewId, EventId, UpgradeId }
 
 export type Currency = 'ore' | 'credits'
 
@@ -18,10 +18,35 @@ export interface OfflinePending {
  * The whole claim. This object is what localStorage stores.
  * Pass it into the functions in economy.ts. Don't recompute prices in the UI.
  */
+export interface LiveEvent {
+  id: EventId
+  endsAt: number
+}
+
+export interface LoginState {
+  streak: number
+  /** UTC day index of the last visit. 0 means this claim has never checked in. */
+  lastDay: number
+  /** UTC day index of the last claimed reward. */
+  claimedDay: number
+}
+
+export interface Settings {
+  muted: boolean
+  /** 0 to 1 */
+  sfx: number
+  /** 0 to 1 */
+  music: number
+}
+
 export interface GameState {
   version: number
   ore: number
   credits: number
+  /** Credits minted since the last rebirth. Prestige reads this, not the lifetime total. */
+  runCredits: number
+  embers: number
+  prestiges: number
   totalOre: number
   totalCredits: number
   oreCracked: number
@@ -32,6 +57,12 @@ export interface GameState {
   activeBody: BodyId
   unlocked: BodyId[]
   levels: Record<UpgradeId, number>
+  crew: Record<CrewId, number>
+  achievements: string[]
+  event: LiveEvent | null
+  nextEventAt: number
+  login: LoginState
+  settings: Settings
   pending: OfflinePending | null
   log: string[]
 }

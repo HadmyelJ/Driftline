@@ -32,8 +32,32 @@ describe('save file', () => {
 
   it('rejects garbage and saves from a newer version', () => {
     expect(decode('nope', NOW)).toBeNull()
-    expect(decode('{"version":2,"ore":1,"credits":1}', NOW)).toBeNull()
+    expect(decode('{"version":99,"ore":1,"credits":1}', NOW)).toBeNull()
     expect(decode('{"version":1}', NOW)).toBeNull()
+  })
+
+  it('migrates a version 1 claim and keeps its ore', () => {
+    const raw = JSON.stringify({
+      version: 1,
+      ore: 40,
+      credits: 3,
+      totalOre: 40,
+      totalCredits: 3,
+      taps: 12,
+      lastTick: NOW,
+      activeBody: 'ceres',
+      unlocked: ['ceres'],
+      levels: { drill: 1, drone: 0, refinery: 0, overclock: 0, catalyst: 0, core: 0 },
+      pending: null,
+      log: [],
+    })
+    const again = decode(raw, NOW)
+    expect(again?.ore).toBe(40)
+    expect(again?.version).toBe(2)
+    expect(again?.embers).toBe(0)
+    expect(again?.crew.mira).toBe(0)
+    expect(again?.achievements).toEqual([])
+    expect(again?.runCredits).toBe(3)
   })
 
   it('ignores a last tick that is far in the future', () => {

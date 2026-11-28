@@ -65,6 +65,17 @@ The claim is written to `localStorage` on a purchase, when the tab hides, and ev
 
 Scrap this claim is on the Survey tab. It deletes the save and starts over. Sound on/off is a separate key, so a reset does not change it.
 
+## Later systems
+
+- **Rebirth** (Bureau) clears the run and banks embers. Each ember is a permanent ore and credit multiplier. The preview shows the gain before you commit.
+- **Crew** are hired with credits and reset on rebirth. Mira buffs taps, Jun buffs drones, Imani buffs the refinery, Soren makes random events stronger and longer.
+- **Events** (meteor shower, rich vein, solar flare) start on their own after the claim has been open a little while.
+- **Badges** pay a one-time reward the moment you meet them. The daily locker uses a streak; miss a UTC day and it starts over.
+- **Sound** is synthesized in the browser. The header button mutes everything. Bureau has separate effect and music sliders. The choice is saved with the claim.
+- Old saves (version 1) still load. New fields start empty.
+
+The journey past Eros is Hygiea, Interamnia, Europa, Io, Titan, then Triton. `npm run sim` prints when a focused two-tap player reaches each one.
+
 ## Balance
 
 All of the curves are in `src/config/balance.ts`.

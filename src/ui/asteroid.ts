@@ -50,7 +50,7 @@ export function asteroidMarkup(id: string, hue: number, fancy: boolean): string 
   path += ' Z'
 
   const craters: string[] = []
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < 6; i += 1) {
     const angle = rand() * Math.PI * 2
     const dist = 8 + rand() * 26
     const rx = 4 + rand() * 8
@@ -77,9 +77,13 @@ export function asteroidMarkup(id: string, hue: number, fancy: boolean): string 
       </radialGradient>
     </defs>
     ${glow}
+    <ellipse cx="100" cy="108" rx="74" ry="18" fill="${hsl(hue, 40, 8, 0.35)}"/>
     <path d="${path}" fill="url(#${uid})"/>
+    <path d="${path}" fill="none" stroke="${hsl(hue, 30, 12, 0.45)}" stroke-width="2"/>
     ${craters.join('')}
-    <ellipse cx="78" cy="78" rx="22" ry="11" fill="#fff" opacity="0.18" transform="rotate(-28 78 78)"/>
+    <path d="M78 92 C90 110 112 96 128 118" fill="none" stroke="${hsl(hue, 20, 16, 0.35)}" stroke-width="1.4"/>
+    <ellipse cx="78" cy="78" rx="22" ry="11" fill="#fff" opacity="0.2" transform="rotate(-28 78 78)"/>
+    <ellipse cx="118" cy="120" rx="10" ry="6" fill="${hsl(hue, 80, 70, 0.18)}"/>
     ${beacon}
   </svg>`
 }

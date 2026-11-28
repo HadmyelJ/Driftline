@@ -2,8 +2,21 @@
  * Paints the claim and turns taps into mine() / buy() calls.
  * Prices and yields are decided in economy.ts. This file only shows them.
  */
-import { bodies, timing, upgradeOrder, upgrades } from '../config/balance.ts'
+import {
+  achievementOrder,
+  achievements,
+  bodies,
+  crew,
+  crewOrder,
+  eventCatalog,
+  timing,
+  upgradeOrder,
+  upgrades,
+} from '../config/balance.ts'
+import { crewCost } from '../game/crew.ts'
 import { levelLabel, statusLine, upgradeEffect } from '../game/copy.ts'
+import { loginDue, loginRewardPreview } from '../game/daily.ts'
+import { emberPreview } from '../game/prestige.ts'
 import {
   bodyById,
   canAfford,
@@ -15,22 +28,26 @@ import {
 } from '../game/economy.ts'
 import { formatDuration, formatNumber, formatRate } from '../game/format.ts'
 import {
+  boot,
   buy,
+  claimDaily,
   clearDiscarded,
   dismissPending,
   flush,
   getState,
+  hire,
   mine,
   park,
+  patchSettings,
+  prestige,
   resetClaim,
   subscribe,
   tick,
   unlock,
   wasDiscarded,
-  boot,
 } from '../game/store.ts'
 import type { BodyId, UpgradeId } from '../game/types.ts'
-import { playBuy, playTap, playUnlock, setSound, soundEnabled } from './audio.ts'
+import { playBuy, playEvent, playPrestige, playTap, playUnlock, resumeAudio, syncAudio } from './audio.ts'
 import { asteroidMarkup } from './asteroid.ts'
 import { iconSvg } from './icons.ts'
 import { startStars } from './stars.ts'
@@ -103,10 +120,13 @@ export function mount(root: HTMLElement) {
             <span class="pill-rate" data-field="credit-rate"></span>
           </div>
         </div>
+        <p class="ember-chip" data-field="embers"></p>
       </header>
       <main class="stage">
+        <p class="event-banner" data-field="event" hidden></p>
         <button type="button" class="rock" data-action="mine">
           <span class="reticle" aria-hidden="true"></span>
+          <span class="drones" data-field="drones" hidden></span>
           <span class="art" data-field="art"></span>
           <span class="rock-name" data-field="rock-name"></span>
           <span class="rock-yield" data-field="rock-yield"></span>
@@ -131,9 +151,13 @@ export function mount(root: HTMLElement) {
           <span class="tab-ico"></span>
           <span class="tab-label">Claims <i class="dot" data-field="claims-dot" hidden></i></span>
         </button>
-        <button type="button" role="tab" id="tab-survey" data-tab="survey" aria-selected="false" aria-controls="panel-survey">
+        <button type="button" role="tab" id="tab-crew" data-tab="crew" aria-selected="false" aria-controls="panel-crew">
           <span class="tab-ico"></span>
-          <span class="tab-label">Survey</span>
+          <span class="tab-label">Crew <i class="dot" data-field="crew-dot" hidden></i></span>
+        </button>
+        <button type="button" role="tab" id="tab-bureau" data-tab="bureau" aria-selected="false" aria-controls="panel-bureau">
+          <span class="tab-ico"></span>
+          <span class="tab-label">Bureau <i class="dot" data-field="bureau-dot" hidden></i></span>
         </button>
       </nav>
       <section class="dock">
@@ -150,7 +174,42 @@ export function mount(root: HTMLElement) {
           <p class="panel-lead">Park the rig on one rock. A richer seam multiplies the ore you cut and the credits you mint.</p>
           <div data-field="claims"></div>
         </div>
-        <div class="panel" id="panel-survey" role="tabpanel" data-panel="survey" aria-labelledby="tab-survey" hidden>
+        <div class="panel" id="panel-crew" role="tabpanel" data-panel="crew" aria-labelledby="tab-crew" hidden>
+          <h2 class="panel-title">Crew</h2>
+          <p class="panel-lead">Hire specialists with credits. They reset when you rebirth. Embers do not.</p>
+          <div data-field="crew-cards"></div>
+        </div>
+        <div class="panel" id="panel-bureau" role="tabpanel" data-panel="bureau" aria-labelledby="tab-bureau" hidden>
+          <h2 class="panel-title">Daily locker</h2>
+          <article class="card wide-card">
+            <div class="meta">
+              <h3>Streak <span class="lv" data-field="streak"></span></h3>
+              <p class="blurb" data-field="daily-copy"></p>
+            </div>
+            <button type="button" class="buy credits" data-action="open-daily">
+              <span class="buy-cost">Open</span>
+              <span class="buy-cur">Locker</span>
+            </button>
+          </article>
+          <h2 class="panel-title">Rebirth</h2>
+          <article class="card wide-card prestige-card">
+            <div class="meta">
+              <h3>Embers <span class="lv" data-field="ember-count"></span></h3>
+              <p class="blurb" data-field="prestige-copy"></p>
+              <p class="effect" data-field="prestige-bonus"></p>
+            </div>
+            <button type="button" class="buy credits" data-action="open-prestige">
+              <span class="buy-cost" data-field="prestige-gain">0</span>
+              <span class="buy-cur">Embers</span>
+            </button>
+          </article>
+          <h2 class="panel-title">Badges</h2>
+          <div data-field="badges"></div>
+          <h2 class="panel-title">Sound</h2>
+          <div class="sound-panel">
+            <label>Effects <input data-field="sfx" type="range" min="0" max="100" step="1" /></label>
+            <label>Music <input data-field="music" type="range" min="0" max="100" step="1" /></label>
+          </div>
           <h2 class="panel-title">Survey</h2>
           <div class="stats">
             <div class="stat"><span>Ore hauled</span><strong data-stat="hauled"></strong></div>
@@ -203,8 +262,21 @@ export function mount(root: HTMLElement) {
   const goalFrac = must<HTMLElement>(consoleEl, '[data-field="goal-frac"]')
   const goalFill = must<HTMLElement>(consoleEl, '[data-field="goal-fill"]')
   const floats = must<HTMLElement>(consoleEl, '[data-field="floats"]')
+  const emberChip = must<HTMLElement>(consoleEl, '[data-field="embers"]')
+  const eventBanner = must<HTMLElement>(consoleEl, '[data-field="event"]')
+  const droneLayer = must<HTMLElement>(consoleEl, '[data-field="drones"]')
+  const streakNode = must<HTMLElement>(consoleEl, '[data-field="streak"]')
+  const dailyCopy = must<HTMLElement>(consoleEl, '[data-field="daily-copy"]')
+  const emberCount = must<HTMLElement>(consoleEl, '[data-field="ember-count"]')
+  const prestigeCopy = must<HTMLElement>(consoleEl, '[data-field="prestige-copy"]')
+  const prestigeBonus = must<HTMLElement>(consoleEl, '[data-field="prestige-bonus"]')
+  const prestigeGain = must<HTMLElement>(consoleEl, '[data-field="prestige-gain"]')
+  const sfxInput = must<HTMLInputElement>(consoleEl, '[data-field="sfx"]')
+  const musicInput = must<HTMLInputElement>(consoleEl, '[data-field="music"]')
   const rigDot = must<HTMLElement>(consoleEl, '[data-field="rig-dot"]')
   const claimsDot = must<HTMLElement>(consoleEl, '[data-field="claims-dot"]')
+  const crewDot = must<HTMLElement>(consoleEl, '[data-field="crew-dot"]')
+  const bureauDot = must<HTMLElement>(consoleEl, '[data-field="bureau-dot"]')
   const how = must<HTMLElement>(consoleEl, '[data-field="how"]')
   const logList = must<HTMLElement>(consoleEl, '[data-field="log"]')
   const live = must<HTMLElement>(consoleEl, '[data-field="live"]')
@@ -322,17 +394,65 @@ export function mount(root: HTMLElement) {
     })
   }
 
-  for (const button of tabButtons) {
-    const id = button.dataset.tab
-    const ico = button.querySelector('.tab-ico')
-    if (ico && (id === 'rig' || id === 'claims' || id === 'survey')) ico.innerHTML = iconSvg[id]
+  const crewCards = new Map<string, { level: HTMLElement; effect: HTMLElement; button: HTMLButtonElement; cost: HTMLElement }>()
+  const crewHost = must<HTMLElement>(consoleEl, '[data-field="crew-cards"]')
+  for (const id of crewOrder) {
+    const spec = crew[id]
+    const card = document.createElement('article')
+    card.className = 'card credits'
+    card.innerHTML = `
+      <div class="ico">${iconSvg.crew}</div>
+      <div class="meta">
+        <h3></h3>
+        <p class="blurb"></p>
+        <p class="effect"></p>
+      </div>
+      <button type="button" class="buy credits">
+        <span class="buy-cost"></span>
+        <span class="buy-cur">Credits</span>
+      </button>
+    `
+    const title = must<HTMLElement>(card, 'h3')
+    title.append(`${spec.name} `)
+    const level = document.createElement('span')
+    level.className = 'lv'
+    title.append(level)
+    must<HTMLElement>(card, '.blurb').textContent = `${spec.role}. ${spec.blurb}`
+    const button = must<HTMLButtonElement>(card, 'button')
+    crewCards.set(id, { level, effect: must(card, '.effect'), button, cost: must(card, '.buy-cost') })
+    crewHost.append(card)
     button.addEventListener('click', () => {
-      if (id === 'rig' || id === 'claims' || id === 'survey') selectTab(id)
+      if (hire(id)) {
+        playBuy()
+        live.textContent = `${spec.name} is aboard.`
+      }
     })
   }
 
-  let tab: 'rig' | 'claims' | 'survey' = 'rig'
-  function selectTab(next: 'rig' | 'claims' | 'survey') {
+  const badgeHost = must<HTMLElement>(consoleEl, '[data-field="badges"]')
+  const badgeRows = new Map<string, HTMLElement>()
+  for (const id of achievementOrder) {
+    const spec = achievements[id]
+    const row = document.createElement('article')
+    row.className = 'badge'
+    row.innerHTML = `<h3></h3><p></p>`
+    must<HTMLElement>(row, 'h3').textContent = spec.name
+    must<HTMLElement>(row, 'p').textContent = spec.blurb
+    badgeRows.set(id, row)
+    badgeHost.append(row)
+  }
+
+  for (const button of tabButtons) {
+    const id = button.dataset.tab
+    const ico = button.querySelector('.tab-ico')
+    if (ico && (id === 'rig' || id === 'claims' || id === 'crew' || id === 'bureau')) ico.innerHTML = iconSvg[id]
+    button.addEventListener('click', () => {
+      if (id === 'rig' || id === 'claims' || id === 'crew' || id === 'bureau') selectTab(id)
+    })
+  }
+
+  let tab: 'rig' | 'claims' | 'crew' | 'bureau' = 'rig'
+  function selectTab(next: 'rig' | 'claims' | 'crew' | 'bureau') {
     tab = next
     for (const button of tabButtons) {
       button.setAttribute('aria-selected', button.dataset.tab === tab ? 'true' : 'false')
@@ -341,16 +461,19 @@ export function mount(root: HTMLElement) {
   }
 
   let paintedBody = ''
+  let droneMarks = -1
   let logSig = ''
   let soundDrawn: boolean | null = null
+  let dailySnoozed = false
+  let eventSeen = ''
 
   function syncSound() {
-    const on = soundEnabled()
-    if (soundDrawn === on) return
-    soundDrawn = on
-    soundButton.innerHTML = iconSvg[on ? 'soundOn' : 'soundOff']
-    soundButton.setAttribute('aria-label', on ? 'Mute tap sounds' : 'Unmute tap sounds')
-    soundButton.setAttribute('aria-pressed', String(on))
+    const muted = getState().settings.muted
+    if (soundDrawn === muted) return
+    soundDrawn = muted
+    soundButton.innerHTML = iconSvg[muted ? 'soundOff' : 'soundOn']
+    soundButton.setAttribute('aria-label', muted ? 'Unmute sound' : 'Mute sound')
+    soundButton.setAttribute('aria-pressed', String(!muted))
   }
 
   function render() {
@@ -363,6 +486,7 @@ export function mount(root: HTMLElement) {
     where.textContent = `${body.sector} · ${body.name}`
     oreValue.textContent = formatNumber(state.ore)
     creditValue.textContent = formatNumber(state.credits)
+    emberChip.textContent = `Embers ${formatNumber(state.embers)} · rebirth ${state.prestiges}`
     oreRate.textContent = signedRate(flow.ore)
     creditRate.textContent = signedRate(flow.credits)
     orePill.classList.toggle('is-down', flow.ore < -0.001)
@@ -370,6 +494,32 @@ export function mount(root: HTMLElement) {
     if (paintedBody !== body.id) {
       paintedBody = body.id
       art.innerHTML = asteroidMarkup(body.id, body.hue, true)
+      rock.dataset.hue = String(body.hue)
+    }
+    if (droneMarks !== state.levels.drone) {
+      droneMarks = state.levels.drone
+      const marks = Math.min(5, state.levels.drone)
+      droneLayer.hidden = marks === 0
+      droneLayer.replaceChildren()
+      for (let i = 0; i < marks; i += 1) {
+        const dot = document.createElement('span')
+        dot.className = 'drone-dot'
+        dot.style.transform = `rotate(${i * (360 / marks)}deg) translateY(-46%)`
+        droneLayer.append(dot)
+      }
+    }
+    if (state.event) {
+      const spec = eventCatalog[state.event.id]
+      const left = Math.max(0, state.event.endsAt - Date.now())
+      eventBanner.hidden = false
+      eventBanner.textContent = `${spec.name} · ${formatDuration(left)} · ${spec.blurb}`
+      if (eventSeen !== state.event.id + state.event.endsAt) {
+        eventSeen = state.event.id + state.event.endsAt
+        playEvent()
+      }
+    } else {
+      eventBanner.hidden = true
+      eventSeen = ''
     }
     rockName.textContent = body.name
     rockYield.textContent = `Seam ×${body.yield}`
@@ -385,6 +535,10 @@ export function mount(root: HTMLElement) {
     goalFill.style.width = `${(pct * 100).toFixed(1)}%`
     rigDot.hidden = !(goalReady && goalNow.type === 'upgrade')
     claimsDot.hidden = !(goalReady && goalNow.type === 'body')
+    const crewReady = crewOrder.some((id) => state.credits + 1e-6 >= crewCost(id, state.crew[id] ?? 0))
+    crewDot.hidden = !crewReady || state.levels.refinery < 1
+    const gain = emberPreview(state.runCredits)
+    bureauDot.hidden = !(gain >= 1 || loginDue(state, Date.now()))
 
     for (const id of upgradeOrder) {
       const card = cards.get(id)
@@ -435,6 +589,50 @@ export function mount(root: HTMLElement) {
       card.button.setAttribute('aria-label', `${bodyDef.name}. ${card.cost.textContent} ${card.cur.textContent}`)
     }
 
+    for (const id of crewOrder) {
+      const card = crewCards.get(id)
+      if (!card) continue
+      const level = state.crew[id] ?? 0
+      const spec = crew[id]
+      card.level.textContent = level === 0 ? 'Not signed' : `Rank ${level}`
+      const next = spec.perLevel
+      card.effect.textContent =
+        id === 'imani'
+          ? `+${(level * next).toFixed(3)} credits/ore → +${((level + 1) * next).toFixed(3)}`
+          : id === 'soren'
+            ? `Event strength ×${(1 + level * next).toFixed(2)} → ×${(1 + (level + 1) * next).toFixed(2)}`
+            : `×${(1 + level * next).toFixed(2)} → ×${(1 + (level + 1) * next).toFixed(2)}`
+      const cost = crewCost(id, level)
+      const ready = state.credits + 1e-6 >= cost
+      card.cost.textContent = formatNumber(cost)
+      card.button.classList.toggle('is-ready', ready)
+      card.button.setAttribute('aria-label', `${spec.name}, ${formatNumber(cost)} credits`)
+    }
+
+    const preview = emberPreview(state.runCredits)
+    emberCount.textContent = formatNumber(state.embers)
+    prestigeGain.textContent = formatNumber(preview)
+    prestigeCopy.textContent =
+      preview >= 1
+        ? `Rebirth banks ${formatNumber(preview)} embers and clears this run. Badges, streak, and embers stay.`
+        : `Mint ${formatNumber(2500)} credits this run before the first ember. You have ${formatNumber(state.runCredits)}.`
+    prestigeBonus.textContent = `Now ×${(1 + state.embers * 0.12).toFixed(2)} ore, ×${(1 + state.embers * 0.06).toFixed(2)} credits.`
+    consoleEl.querySelector('[data-action="open-prestige"]')?.classList.toggle('is-ready', preview >= 1)
+    const gift = loginRewardPreview(Math.max(1, state.login.streak))
+    streakNode.textContent = `${state.login.streak || 1}`
+    const due = loginDue(state, Date.now())
+    consoleEl.querySelector('[data-action="open-daily"]')?.classList.toggle('is-ready', due)
+    dailyCopy.textContent = due
+      ? `Today: ${gift.ore ? formatNumber(gift.ore) + ' ore' : ''}${gift.credits ? formatNumber(gift.credits) + ' credits' : ''}${gift.embers ? formatNumber(gift.embers) + ' embers' : ''}`
+      : 'Today’s locker is already open.'
+    for (const id of achievementOrder) {
+      const row = badgeRows.get(id)
+      if (!row) continue
+      row.classList.toggle('is-earned', state.achievements.includes(id))
+    }
+    if (document.activeElement !== sfxInput) sfxInput.value = String(Math.round(state.settings.sfx * 100))
+    if (document.activeElement !== musicInput) musicInput.value = String(Math.round(state.settings.music * 100))
+
     const signature = state.log.join('\n')
     if (signature !== logSig) {
       logSig = signature
@@ -463,13 +661,15 @@ export function mount(root: HTMLElement) {
     }
 
     syncSound()
+    syncAudio()
     syncModal(state)
   }
 
   function syncModal(state: ReturnType<typeof getState>) {
-    if (modal.dataset.kind === 'reset') return
+    if (modal.dataset.kind === 'reset' || modal.dataset.kind === 'prestige') return
     if (!state.pending) {
       if (modal.dataset.kind === 'welcome') closeModal()
+      if (loginDue(state, Date.now()) && !dailySnoozed && modal.dataset.kind !== 'daily') openDaily()
       return
     }
     if (modal.dataset.kind !== 'welcome') {
@@ -511,6 +711,46 @@ export function mount(root: HTMLElement) {
     sheet.innerHTML = ''
   }
 
+  function openDaily() {
+    const state = getState()
+    const gift = loginRewardPreview(Math.max(1, state.login.streak))
+    modal.dataset.kind = 'daily'
+    modal.hidden = false
+    const parts = [
+      gift.ore ? `${formatNumber(gift.ore)} ore` : '',
+      gift.credits ? `${formatNumber(gift.credits)} credits` : '',
+      gift.embers ? `${formatNumber(gift.embers)} embers` : '',
+    ].filter(Boolean)
+    sheet.innerHTML = `
+      <p class="kicker">Day ${Math.max(1, state.login.streak)}</p>
+      <h2 id="modal-title">Locker stocked</h2>
+      <p class="away">Come back tomorrow to keep the streak. Missing a day starts it over.</p>
+      <p class="effect">${parts.join(' · ')}</p>
+      <div class="modal-actions">
+        <button type="button" class="ghost" data-act="snooze-daily">Later</button>
+        <button type="button" class="primary" data-act="claim-daily">Take it</button>
+      </div>
+    `
+    sheet.querySelector<HTMLButtonElement>('[data-act="claim-daily"]')?.focus()
+  }
+
+  function openPrestige() {
+    const state = getState()
+    const gain = emberPreview(state.runCredits)
+    modal.dataset.kind = 'prestige'
+    modal.hidden = false
+    sheet.innerHTML = `
+      <p class="kicker">Rebirth</p>
+      <h2 id="modal-title">${gain >= 1 ? `Bank ${formatNumber(gain)} embers` : 'Not yet'}</h2>
+      <p class="away">This run’s ore, credits, crew, drones, and claims are cleared. Embers, badges, and the login streak stay. Each ember is +12% ore and +6% credits, forever.</p>
+      <p class="effect">This run has minted ${formatNumber(state.runCredits)} credits.</p>
+      <div class="modal-actions">
+        <button type="button" class="ghost" data-act="cancel">Keep working</button>
+        <button type="button" class="primary" data-act="confirm-prestige" ${gain >= 1 ? '' : 'disabled'}>Rebirth</button>
+      </div>
+    `
+  }
+
   function openReset() {
     modal.dataset.kind = 'reset'
     modal.hidden = false
@@ -531,6 +771,22 @@ export function mount(root: HTMLElement) {
     if (!(target instanceof HTMLElement)) return
     if (target.dataset.act === 'continue') dismissPending()
     if (target.dataset.act === 'cancel') closeModal()
+    if (target.dataset.act === 'snooze-daily') {
+      dailySnoozed = true
+      closeModal()
+    }
+    if (target.dataset.act === 'claim-daily') {
+      if (claimDaily()) playBuy()
+      dailySnoozed = true
+      closeModal()
+    }
+    if (target.dataset.act === 'confirm-prestige') {
+      if (prestige()) {
+        playPrestige()
+        live.textContent = 'The claim is rekindled.'
+      }
+      closeModal()
+    }
     if (target.dataset.act === 'scrap') {
       closeModal()
       resetClaim()
@@ -551,6 +807,22 @@ export function mount(root: HTMLElement) {
     element.classList.add('is-hit')
   }
 
+  function spark(x: number, y: number) {
+    if (reduced) return
+    for (let i = 0; i < 5; i += 1) {
+      const node = document.createElement('span')
+      node.className = 'spark'
+      const angle = Math.random() * Math.PI * 2
+      const dist = 28 + Math.random() * 42
+      node.style.left = `${x}px`
+      node.style.top = `${y}px`
+      node.style.setProperty('--dx', `${Math.cos(angle) * dist}px`)
+      node.style.setProperty('--dy', `${Math.sin(angle) * dist}px`)
+      floats.append(node)
+      node.addEventListener('animationend', () => node.remove())
+    }
+  }
+
   function spawn(x: number, y: number, text: string) {
     const node = document.createElement('span')
     node.className = 'floater'
@@ -568,7 +840,9 @@ export function mount(root: HTMLElement) {
   function mineAt(x: number, y: number) {
     if (!modal.hidden) return
     const gain = mine()
+    resumeAudio()
     spawn(x, y, `+${formatNumber(gain)}`)
+    spark(x, y)
     kick(rock)
     orePill.classList.remove('is-bump')
     void orePill.offsetWidth
@@ -585,9 +859,24 @@ export function mount(root: HTMLElement) {
   rock.addEventListener('contextmenu', (event) => event.preventDefault())
 
   soundButton.addEventListener('click', () => {
-    setSound(!soundEnabled())
+    patchSettings({ muted: !getState().settings.muted })
+    resumeAudio()
     syncSound()
   })
+  sfxInput.addEventListener('input', () => {
+    patchSettings({ sfx: Number(sfxInput.value) / 100, muted: false })
+    resumeAudio()
+    playTap()
+  })
+  musicInput.addEventListener('input', () => {
+    patchSettings({ music: Number(musicInput.value) / 100, muted: false })
+    resumeAudio()
+  })
+  must<HTMLButtonElement>(consoleEl, '[data-action="open-daily"]').addEventListener('click', () => {
+    dailySnoozed = false
+    openDaily()
+  })
+  must<HTMLButtonElement>(consoleEl, '[data-action="open-prestige"]').addEventListener('click', openPrestige)
 
   let deferred: InstallPrompt | null = null
   async function promptInstall() {
@@ -614,7 +903,10 @@ export function mount(root: HTMLElement) {
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       if (modal.dataset.kind === 'welcome') dismissPending()
-      else if (modal.dataset.kind === 'reset') closeModal()
+      else if (modal.dataset.kind === 'daily') {
+        dailySnoozed = true
+        closeModal()
+      } else if (modal.dataset.kind === 'reset' || modal.dataset.kind === 'prestige') closeModal()
       return
     }
     if (event.key !== ' ' && event.key !== 'Enter') return
