@@ -26,7 +26,7 @@ npm run preview
 
 `build` typechecks, then writes `dist/` with a service worker and a web app manifest. `preview` serves that build at http://localhost:4329 . Install-to-home-screen uses this build. The dev server also registers a service worker so you can try install from `npm run dev`.
 
-The public site is [https://hadmyelj.github.io/driftline/](https://hadmyelj.github.io/driftline/). A push to `main` on GitHub runs `.github/workflows/pages.yml`, which builds with `VITE_BASE=/driftline/` and deploys to GitHub Pages. Leave `VITE_BASE` unset to keep root paths (`/assets`, `/sw.js`) for any host that serves the folder at the domain root.
+A push to `main` on GitHub runs `.github/workflows/pages.yml`, which builds with `VITE_BASE=/driftline/` and deploys to [https://hadmyelj.github.io/driftline/](https://hadmyelj.github.io/driftline/). Leave `VITE_BASE` unset to keep root paths (`/assets`, `/sw.js`) for any host that serves the folder at the domain root.
 
 While the dev server is running, `http://localhost:4317/?offline=2h` pretends you were away for two hours and shows the welcome-back summary. `45m`, `30s`, and `8h` work too. The production build ignores the parameter.
 
